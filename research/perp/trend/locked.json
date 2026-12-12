@@ -1,0 +1,42 @@
+{
+  "robust": {
+    "config": [
+      "channel",
+      "reclaim",
+      12,
+      "C",
+      "adaptive"
+    ],
+    "qualified": false,
+    "coverage": true,
+    "min_active": 0.6764705882352942,
+    "min_extreme": 4,
+    "worst": 0.6757127851007942,
+    "stress": 0.624658125464831,
+    "dd": 62.06356448792849,
+    "day": -16.80082503258763,
+    "retained": 0,
+    "peak_rounds": 0,
+    "total_rounds": 1
+  },
+  "rounds": {
+    "config": [
+      "momentum",
+      "level",
+      12,
+      "C",
+      "adaptive"
+    ],
+    "qualified": false,
+    "coverage": true,
+    "min_active": 0.7941176470588235,
+    "min_extreme": 3,
+    "worst": 0.831413566720944,
+    "stress": 0.5566838207201349,
+    "dd": 52.63043624382148,
+    "day": -15.2736216976636,
+    "retained": 0,
+    "peak_rounds": 0,
+    "total_rounds": 4
+  }
+}

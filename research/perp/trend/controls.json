@@ -1,0 +1,24 @@
+{
+  "peak": {
+    "config": [
+      "channel",
+      "burst",
+      12,
+      "C",
+      "rapid"
+    ],
+    "metric": "total_rounds",
+    "reason": "diagnostic only; no coverage gate"
+  },
+  "floor": {
+    "config": [
+      "momentum",
+      "burst",
+      12,
+      "B",
+      "steady"
+    ],
+    "metric": "worst",
+    "reason": "diagnostic only; no coverage gate"
+  }
+}
