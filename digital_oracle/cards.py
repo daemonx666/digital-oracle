@@ -342,11 +342,12 @@ def align_series(
         current = parse_iso_date(iso)
         if current is None:
             continue
-        values: list[float] = []
+        # Remember every observation even when another leg disqualifies this row.
         for index, lookup in enumerate(lookups):
             if iso in lookup:
                 last_seen[index] = (current, lookup[iso])
-            seen = last_seen[index]
+        values: list[float] = []
+        for index, seen in enumerate(last_seen):
             if seen is None or (current - seen[0]) > timedelta(days=fills[index]):
                 break
             values.append(seen[1])
@@ -546,7 +547,8 @@ def cn_us_10y_spread_card(
     today: date | None = None,
 ) -> SignalCard | None:
     """China 10Y minus US 10Y government yield, in percentage points."""
-    series = combine_series([china_10y, us_10y], lambda china, us: china - us, max_fill_days=5)
+    rows = align_series([china_10y, us_10y], max_fill_days=5)
+    series = [Observation(day, cn - us) for day, (cn, us) in rows]
     if not series:
         return None
     level = series[-1].value
@@ -555,7 +557,8 @@ def cn_us_10y_spread_card(
         if level < 0
         else "positive: China yields above US, supportive for the yuan"
     )
-    context = f"{regime}; CGB 10Y {china_10y[-1].value:.2f}% vs UST 10Y {us_10y[-1].value:.2f}%"
+    cn, us = rows[-1][1]
+    context = f"{regime}; CGB 10Y {cn:.2f}% vs UST 10Y {us:.2f}%"
     return series_card("cn_us_10y_spread", source, "CN-US 10Y yield spread", series, "pp",
                        max_age_days=6, context=context, today=today)
 
@@ -576,27 +579,27 @@ def net_liquidity_card(
     """
     if not tga_usd or not rrp_usd:
         return None
-    tga_latest, rrp_latest = tga_usd[-1].value, rrp_usd[-1].value
-    legs_text = f"TGA {format_value(tga_latest, 'USD')} + ON RRP {format_value(rrp_latest, 'USD')}"
+    def describe(tga: float, rrp: float) -> str:
+        return f"TGA {format_value(tga, 'USD')} + ON RRP {format_value(rrp, 'USD')}"
+
     if fed_assets_usd:
-        series = combine_series(
-            [fed_assets_usd, tga_usd, rrp_usd],
-            lambda assets, tga, rrp: assets - tga - rrp,
-            max_fill_days=[9, 5, 5],
-        )
-        if series:
+        rows = align_series([fed_assets_usd, tga_usd, rrp_usd], max_fill_days=[9, 5, 5])
+        if rows:
+            series = [Observation(day, a - t - r) for day, (a, t, r) in rows]
+            assets, tga, rrp = rows[-1][1]
             context = (
-                f"Fed assets {format_value(fed_assets_usd[-1].value, 'USD')} minus {legs_text}; "
+                f"Fed assets {format_value(assets, 'USD')} minus {describe(tga, rrp)}; "
                 "rising = more reserves for markets (risk-asset tailwind)"
             )
             return series_card("us_net_liquidity", "FRED WALCL / Treasury DTS / NY Fed",
                                "US net liquidity (Fed assets - TGA - ON RRP)", series, "USD",
                                max_age_days=9, context=context, today=today)
-    series = combine_series([tga_usd, rrp_usd], lambda tga, rrp: tga + rrp, max_fill_days=5)
+    pairs = align_series([tga_usd, rrp_usd], max_fill_days=5)
+    series = [Observation(day, t + r) for day, (t, r) in pairs]
     if not series:
         return None
     context = (
-        f"{legs_text}; cash held out of the banking system. Rising = liquidity DRAINED "
+        f"{describe(*pairs[-1][1])}; cash held out of the banking system. Rising = liquidity DRAINED "
         "from markets, falling = liquidity released"
     )
     return series_card("us_liquidity_drain", "Treasury DTS / NY Fed",

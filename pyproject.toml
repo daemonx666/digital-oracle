@@ -41,3 +41,6 @@ Issues = "https://github.com/komako-workshop/digital-oracle/issues"
 
 [tool.setuptools.packages.find]
 include = ["digital_oracle*"]
+
+[tool.setuptools.package-data]
+digital_oracle = ["web/*.html", "web/*.css", "web/*.js"]

@@ -31,6 +31,7 @@ from tests.test_signals import (
     Boom,
     FakeCboe,
     FakeFred,
+    FakeGpu,
     FakePolymarket,
     FakeYahooClient,
     constant,
@@ -444,7 +445,7 @@ class SnapshotResultTests(unittest.TestCase):
     def test_to_prompt(self) -> None:
         text = self.result.to_prompt()
         sections = text.split("\n\n")
-        self.assertEqual(len(sections), 3)
+        self.assertEqual(len(sections), 4)
         self.assertTrue(sections[0].startswith("SIGNAL CARDS"))
         self.assertIn(f"- {self.fresh.summary_line}", sections[0])
         self.assertEqual(
@@ -454,7 +455,7 @@ class SnapshotResultTests(unittest.TestCase):
         self.assertEqual(
             sections[2], "UNAVAILABLE (do not guess these): polymarket (RuntimeError: no open market)"
         )
-        self.assertNotIn("a caveat", text)  # notes are for people, the prompt carries cards only
+        self.assertEqual(sections[3], "SOURCE NOTES\nNOTE a caveat")
         self.assertNotIn("#", text)
 
     def test_to_prompt_without_derived_cards_or_errors(self) -> None:
@@ -485,12 +486,19 @@ def realistic_sources(**overrides) -> SignalSources:
         {"HG=F": [5.0] * 40, "GC=F": [4000.0] * 40, "SI=F": [50.0] * 40, "HYG": [76.0] * 40, "IEF": [91.2] * 40},
         default=[100.0 + index for index in range(40)],
     )
-    providers = dict(fred=fred, yahoo_client=yahoo)
+    from dataclasses import replace
+    gpu = FakeGpu()
+    providers = dict(fred=fred, yahoo_client=yahoo, gpu=FakeGpu(replace(gpu.get_spot_prices(), errors=())))
     providers.update(overrides)
     return offline_sources(**providers)
 
 
 class OfflineEndToEndTests(unittest.TestCase):
+    def test_partial_gpu_failure(self):
+        result = snapshot("ai_bubble", sources=realistic_sources(gpu=FakeGpu()))
+        self.assertEqual(result.errors["gpu_spot:partial:1"], "GPU spot akash A100: no listings")
+        self.assertIn("no listings", result.to_prompt())
+
     def test_ai_bubble_snapshot(self) -> None:
         result = snapshot("ai_bubble", sources=realistic_sources())
         self.assertEqual(result.topic, "ai_bubble")

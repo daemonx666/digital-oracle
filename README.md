@@ -24,6 +24,8 @@ Every number the model quotes is computed in code first: each signal arrives as 
 
 No news. No analyst opinions. No API keys.
 
+[Local monitor guide (中文)](MONITOR.md) · Run `python3.13 -m digital_oracle monitor` for schedules, watchlists, history, alerts and optional AI reports at http://127.0.0.1:8765/ .
+
 ## Install
 
 ```bash

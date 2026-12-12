@@ -28,6 +28,8 @@
 
 不看新闻，不引分析师观点，不需要任何 API Key。
 
+[本分支的本地监测台](MONITOR.md)支持定时采集、自选股、历史曲线、预警和可选 AI 解读。运行 `python3.13 -m digital_oracle monitor` 后打开 http://127.0.0.1:8765/ 。
+
 ## 安装
 
 ```bash

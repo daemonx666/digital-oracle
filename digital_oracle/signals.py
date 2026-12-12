@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Callable, Sequence
 
+from .cache import TTLCache
 from .cards import SignalCard, format_value, make_card, series_card
 from .http import UrllibJsonClient
 from .providers._series import Observation
@@ -46,6 +47,11 @@ class SignalOutput:
     #: Named dated series handed to the derived-card builders.
     series: dict[str, tuple[Observation, ...]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
+
+    def warn(self, message: str) -> None:
+        self.notes.append(message)
+        self.failures.append(message)
 
     def add(self, card: SignalCard | None) -> None:
         if card is not None:
@@ -89,7 +95,7 @@ class SignalSources:
         self.today = today
         self._instances: dict[str, Any] = dict(providers)
         self._lock = threading.Lock()
-        self._yahoo_cache: dict[tuple[str, str], YahooChartSeries] = {}
+        self._yahoo_cache = TTLCache()
 
     def __getattr__(self, name: str) -> Any:
         factory = _PROVIDER_FACTORIES.get(name)
@@ -106,16 +112,10 @@ class SignalSources:
         return self.today or datetime.now(timezone.utc).date()
 
     def yahoo(self, symbol: str, *, range_: str = "3mo") -> YahooChartSeries:
-        """Daily closes for a Yahoo symbol, fetched once per snapshot."""
-        key = (symbol, range_)
-        with self._lock:
-            cached = self._yahoo_cache.get(key)
-        if cached is not None:
-            return cached
-        series = fetch_chart(self.yahoo_client, symbol, range_=range_)
-        with self._lock:
-            self._yahoo_cache[key] = series
-        return series
+        """Reuse a chart for at most five minutes, including across snapshots."""
+        return self._yahoo_cache.get_or_call(
+            (symbol, range_), 300, lambda: fetch_chart(self.yahoo_client, symbol, range_=range_)
+        )
 
 
 # ── helpers ──────────────────────────────────────────────────────
@@ -214,7 +214,7 @@ def cboe_volatility_signal(*, indexes: Sequence[str] = ("VIX", "SKEW", "VVIX")) 
             try:
                 history = sources.cboe.get_index_history(symbol)
             except Exception as exc:  # noqa: BLE001 — one index must not sink the rest
-                output.notes.append(f"CBOE {symbol} unavailable: {type(exc).__name__}: {exc}")
+                output.warn(f"CBOE {symbol} unavailable: {type(exc).__name__}: {exc}")
                 continue
             recent = history.observations[-400:]
             output.series[f"cboe:{symbol}"] = recent
@@ -292,7 +292,7 @@ def nyfed_liquidity_signal() -> SignalFn:
                             today=sources.today)
             )
         except Exception as exc:  # noqa: BLE001
-            output.notes.append(f"ON RRP unavailable: {type(exc).__name__}: {exc}")
+            output.warn(f"ON RRP unavailable: {type(exc).__name__}: {exc}")
         try:
             srf = nyfed.get_standing_repo()
             output.add(
@@ -303,7 +303,7 @@ def nyfed_liquidity_signal() -> SignalFn:
                             today=sources.today)
             )
         except Exception as exc:  # noqa: BLE001
-            output.notes.append(f"SRF unavailable: {type(exc).__name__}: {exc}")
+            output.warn(f"SRF unavailable: {type(exc).__name__}: {exc}")
         try:
             rates = nyfed.get_reference_rates()
             sofr, effr = rates.get("SOFR"), rates.get("EFFR")
@@ -335,7 +335,7 @@ def nyfed_liquidity_signal() -> SignalFn:
                 )
                 output.add(card)
         except Exception as exc:  # noqa: BLE001
-            output.notes.append(f"reference rates unavailable: {type(exc).__name__}: {exc}")
+            output.warn(f"reference rates unavailable: {type(exc).__name__}: {exc}")
         if not output.cards:
             raise RuntimeError("; ".join(output.notes) or "NY Fed returned nothing")
         return output
@@ -620,7 +620,7 @@ def gpu_spot_signal(models: Sequence[str] = DEFAULT_MODELS) -> SignalFn:
                 )
             )
         for label, message in snapshot.errors:
-            output.notes.append(f"GPU spot {label}: {message}")
+            output.warn(f"GPU spot {label}: {message}")
         output.notes.append(f"GPU spot caveat: {snapshot.caveat}")
         return output
 
@@ -706,7 +706,7 @@ def china_macro_signal() -> SignalFn:
                     "Stock Connect northbound net buying is no longer disclosed intraday (field arrives empty); skipped."
                 )
         for label, message in snapshot.errors.items():
-            output.notes.append(f"China {label} unavailable: {message}")
+            output.warn(f"China {label} unavailable: {message}")
         if not output.cards:
             raise RuntimeError("; ".join(output.notes) or "no China macro data")
         return output
@@ -808,7 +808,7 @@ def polymarket_signal(query: str, *, label: str | None = None, max_markets: int 
                     delta_7d = None if history.delta_7d is None else history.delta_7d * 100.0
                     delta_30d = None if history.delta_30d is None else history.delta_30d * 100.0
                 except Exception as exc:  # noqa: BLE001 — the live price is still usable
-                    output.notes.append(f"Polymarket history unavailable for {market.slug}: {type(exc).__name__}")
+                    output.warn(f"Polymarket history unavailable for {market.slug}: {type(exc).__name__}")
             title = market.question or event.title
             output.add(
                 make_card(
@@ -980,7 +980,7 @@ def kalshi_signal(
             delta_7d = None if history.delta_7d is None else history.delta_7d * 100.0
             delta_30d = None if history.delta_30d is None else history.delta_30d * 100.0
         except Exception as exc:  # noqa: BLE001
-            output.notes.append(f"Kalshi history unavailable for {market.ticker}: {type(exc).__name__}")
+            output.warn(f"Kalshi history unavailable for {market.ticker}: {type(exc).__name__}")
         output.add(
             make_card(
                 f"kalshi_{market.ticker.lower()}", "Kalshi",

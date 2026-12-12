@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Digital Oracle · 市场监测</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="#ff7044"/><path stroke="#1b2624" stroke-width="3" d="M8 20V12m5 13V7m5 16V9m5 9v-4"/></svg>Digital Oracle</div>
+<nav><button data-act="desk" class="current">监测台</button><button data-act="alerts">预警中心 <span id="count"></span></button></nav>
+<div id="health" role="status">连接中</div></header>
+<div id="layout">
+<aside>
+  <div class="group"><h2>市场主题</h2><small>01 — 08</small></div>
+  <div id="topics"></div>
+  <div class="group"><h2>自选股</h2><button data-act="add" class="link">＋ 添加</button></div>
+  <div id="watch"></div>
+</aside>
+<main>
+  <div id="mobile"><select id="picker" aria-label="切换监测对象"></select><button data-act="add">＋ 自选</button></div>
+  <div id="screen"></div>
+</main>
+</div>
+<dialog id="modal"><form id="form"><div class="row"><h2 id="modalTitle"></h2><button type="button" data-act="close" aria-label="关闭">×</button></div><div id="fields"></div><p role="alert" id="formError"></p><button class="primary" id="submit">保存</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>请启用 JavaScript 使用监测台。</noscript>
+</body>
+</html>

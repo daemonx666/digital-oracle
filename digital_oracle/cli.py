@@ -69,6 +69,9 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
     if not result.cards and not result.derived_cards:
         print("digital-oracle: no signal could be fetched; see the errors above", file=sys.stderr)
         return 1
+    if args.strict and (result.errors or result.stale_cards):
+        print(f"digital-oracle: {len(result.errors)} unavailable, {len(result.stale_cards)} stale", file=sys.stderr)
+        return 3
     return 0
 
 
@@ -76,6 +79,16 @@ def _cmd_smoke(args: argparse.Namespace) -> int:
     from . import smoke
 
     return smoke.run(args)
+
+
+def _cmd_monitor(args: argparse.Namespace) -> int:
+    from .dashboard import serve
+
+    try:
+        return serve(args.db, args.port)
+    except (ValueError, OSError) as exc:
+        print(f"digital-oracle: {exc}", file=sys.stderr)
+        return 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,12 +111,18 @@ def build_parser() -> argparse.ArgumentParser:
     snap.add_argument("topic", help="topic id, e.g. recession, fed_rates, gold, btc_crypto, ai_bubble")
     output = snap.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="print the structured result as JSON")
-    output.add_argument("--prompt", action="store_true", help="print only the card lines, for a model prompt")
+    output.add_argument("--prompt", action="store_true", help="print cards and source notes, for a model prompt")
     snap.add_argument(
         "--timeout", type=float, default=75.0, metavar="SECONDS",
         help="wall-clock cap for the whole snapshot (default: 75)",
     )
+    snap.add_argument("--strict", action="store_true", help="exit 3 on partial failures or stale data")
     snap.set_defaults(handler=_cmd_snapshot)
+
+    monitor = subparsers.add_parser("monitor", help="local dashboard, scheduler and alerts")
+    monitor.add_argument("--port", type=int, default=8765)
+    monitor.add_argument("--db", default="~/.digital-oracle/monitor.sqlite3")
+    monitor.set_defaults(handler=_cmd_monitor)
 
     smoke_parser = subparsers.add_parser(
         "smoke",

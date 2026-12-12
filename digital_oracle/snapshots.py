@@ -538,7 +538,7 @@ class SnapshotResult:
         }
 
     def to_prompt(self) -> str:
-        """Cards only, formatted for pasting into a model prompt."""
+        """Include source caveats alongside cards and unavailable signals."""
         sections = [format_cards_for_prompt(self.cards)]
         if self.derived_cards:
             sections.append(
@@ -548,6 +548,8 @@ class SnapshotResult:
             sections.append(
                 "UNAVAILABLE (do not guess these): " + "; ".join(f"{k} ({v})" for k, v in self.errors.items())
             )
+        if self.notes:
+            sections.append("SOURCE NOTES\n" + "\n".join(f"NOTE {note}" for note in self.notes))
         return "\n\n".join(sections)
 
     def to_markdown(self) -> str:
@@ -640,6 +642,8 @@ def snapshot(
                 seen_ids.add(card.id)
                 result.cards.append(card)
         merged.update(output.series)
+        for index, message in enumerate(output.failures, 1):
+            result.errors[f"{label}:partial:{index}"] = message
         for note in output.notes:
             if note not in result.notes:
                 result.notes.append(note)

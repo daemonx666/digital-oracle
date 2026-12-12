@@ -1,0 +1,114 @@
+:root{--ink:#202d2c;--muted:#626e6b;--paper:#f6f6f1;--line:#dcdfd9;--accent:#ff7044;--green:#087660;--red:#bd4322;--mono:"SFMono-Regular",Consolas,monospace;font:14px/1.55 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button,input,select{border-radius:6px;border:1px solid #ccd2cc;background:white;padding:8px 14px}
+button{font-weight:550;transition:background .16s,border-color .16s;white-space:nowrap}
+button:hover{background:#edf0e9;border-color:#94a39d}
+button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid #f8a16d;outline-offset:2px}
+.primary{background:var(--ink);color:white;border-color:var(--ink)}
+.primary:hover{background:#37514b}
+.link{border:0;background:transparent;color:var(--green);padding:5px}
+header,.brand,nav,.row,.group,.tools,#mobile,.tabs,.side{display:flex;align-items:center}
+header{height:68px;background:#1b2827;color:white;padding:0 max(24px,calc((100% - 1480px)/2));gap:60px}
+.brand{font:600 21px/1 Georgia,serif;letter-spacing:-.7px;gap:11px}
+nav{gap:26px;height:100%}
+nav button,.tabs button{height:100%;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:3px 1px 0;color:#c3ceca}
+nav button:hover,nav .current{background:none;color:white;border-color:var(--accent)}
+#health{margin-left:auto;font-size:12px;color:#b9dbcb}
+#health::before,.dot{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin-right:8px}
+#health.bad{color:#ffab8f}
+#count:not(:empty){background:var(--accent);color:#182726;padding:1px 5px;border-radius:4px;font:12px var(--mono)}
+#layout{display:grid;grid-template-columns:238px minmax(0,1fr);max-width:1528px;margin:auto;padding:0 24px}
+aside{border-right:1px solid var(--line);padding:4px 22px 48px 0;min-height:calc(100vh - 68px)}
+.group,.row{justify-content:space-between;gap:12px;flex-wrap:wrap}
+.group{padding:28px 8px 12px}
+.group h2{font-size:13px;color:var(--muted);letter-spacing:1px}
+small,.meta{font:12px/1.6 var(--mono);color:var(--muted)}
+.side{width:100%;border:0;background:none;padding:12px 9px;text-align:left;gap:12px;margin:2px 0;font-weight:500}
+.side.selected{background:#e2e8df;font-weight:650;box-shadow:inset 3px 0 var(--green)}
+.side .dot{margin:0 3px 0 auto}
+.side small{width:32px;color:#586963;font-size:11px}
+#watch{max-height:50vh;overflow:auto}
+#watch p{padding:10px 8px}
+main{min-width:0;padding:32px 0 60px 34px}
+#mobile{display:none}
+h1{font-size:28px;letter-spacing:-1px}
+h2{font-size:18px}h3{font-size:16px}
+.eyebrow{font:11px/1.7 var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.tools{gap:8px;flex-wrap:wrap}
+.muted{font-size:13px;color:var(--muted)}
+.ok,.falling{color:var(--green)}
+.failed,.rising,.bad,#formError{color:var(--red)}
+.partial{color:#945d06}
+.idle{color:#939f99}
+.pending{color:#277299}
+.tabs{gap:30px;height:52px;border-bottom:1px solid var(--line);margin:16px 0 22px}
+.tabs button{color:var(--muted)}
+.tabs .current,.tabs button:hover{color:var(--ink);border-color:var(--accent);background:none}
+.panel{background:white;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:16px 0}
+.pad{padding:20px 22px}
+.panel h2,.panel h3,.report{overflow-wrap:anywhere}
+.empty{text-align:center;padding:54px 20px;background:radial-gradient(#e3e7df .8px,transparent 1px) 0 0/16px 16px,white}
+.empty svg{max-width:100%;margin:0 auto 14px;display:block}
+.empty p{margin:10px auto 22px;max-width:460px}
+.strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;margin-top:10px;color:var(--muted)}
+.pick{max-width:100%;font-weight:600;padding:5px 9px}
+.value{font:500 clamp(26px,3vw,40px)/1.45 var(--mono);letter-spacing:-2px;margin:10px 0 0;overflow-wrap:anywhere}
+.value small{letter-spacing:0;margin-left:10px}
+.plot{margin:12px 0 0;position:relative}
+.plot svg{display:block;width:100%;height:auto;min-height:120px}
+.plot text{font:11px var(--mono);fill:var(--muted)}
+.plot circle{fill:var(--green);stroke:white;stroke-width:1}
+.plot circle:hover{fill:var(--accent);r:6}
+.chartInfo{display:flex;gap:16px;flex-wrap:wrap}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}
+td,th{border-bottom:1px solid #e7eae5;padding:13px 17px}
+th{font-size:12px;font-weight:500;background:#eff2ed;color:#566562}
+tr:last-child td{border:0}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+td button{font-size:13px;padding:5px 10px}
+td .metric{padding:0;white-space:normal;text-align:left;min-width:160px;max-width:360px}
+tr.focus{background:#f0f6f1}
+.notice{padding:14px 18px;background:#fff3da;border:1px solid #edd9b4;border-radius:8px;overflow-wrap:anywhere;margin-top:16px}
+details{margin:12px 0;overflow-wrap:anywhere}
+details p{font-size:13px;margin:7px 0}
+summary{cursor:pointer;font-weight:600}
+.report{font:14px/1.9 "PingFang SC","Microsoft YaHei",sans-serif;white-space:pre-wrap;max-width:88ch;margin-top:16px}
+.section{margin-top:26px}
+dialog{border:1px solid var(--line);width:min(420px,94vw);border-radius:14px;color:inherit;padding:24px;box-shadow:0 26px 80px #172d2533}
+dialog::backdrop{background:#14242166;backdrop-filter:blur(2px)}
+label{display:block;margin:18px 0 6px;font-weight:500}
+form input,form select,form .primary{display:block;width:100%}
+form p{margin-top:12px;overflow-wrap:anywhere}
+#submit{margin-top:20px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;color:white;padding:12px 22px;background:var(--ink);border-radius:8px;max-width:90%;z-index:2}
+@media(max-width:980px){
+  #layout{grid-template-columns:minmax(0,1fr);padding:0 16px}
+  main{padding:16px 0 44px}
+  aside{display:none}
+  #mobile{display:flex;gap:8px;margin:0 0 22px}
+  #picker{flex:1;min-width:0}
+  header{gap:24px;padding:0 16px}
+}
+@media(max-width:620px){
+  header{flex-wrap:wrap;height:auto;gap:0;padding-top:13px}
+  nav{order:3;width:100%;height:45px}
+  .brand{font-size:19px}
+  h1{font-size:24px}
+  .tabs{gap:20px;overflow:auto;margin:12px 0}
+  .pad{padding:15px}
+  .tools button,button,select{padding:8px 10px}
+  .empty{padding:36px 14px}
+  .strip{gap:7px}
+  .panel{margin:12px 0}
+  .side{white-space:normal}
+  .chartInfo{gap:10px}
+  .scroll td,.scroll th{padding:12px}
+  .scroll .metric{min-width:110px;max-width:150px}
+  .row>.tools{width:100%}
+  #health{max-width:45%;text-align:right}
+}
