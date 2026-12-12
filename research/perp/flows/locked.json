@@ -1,0 +1,28 @@
+{
+  "defense": {
+    "rule": "funding_trend",
+    "gate": "counter",
+    "risk": "adaptive",
+    "qualified": false,
+    "active": true,
+    "worst": 0.9414286239315139,
+    "stress": 0.9079872304512617,
+    "max_dd": 41.000605536616675,
+    "kept": 0,
+    "reached": 0,
+    "total": 0
+  },
+  "rounds": {
+    "rule": "funding_trend",
+    "gate": "counter",
+    "risk": "rapid",
+    "qualified": false,
+    "active": true,
+    "worst": 0.5186003604525902,
+    "stress": 0.2209154979681895,
+    "max_dd": 86.8627268585686,
+    "kept": 0,
+    "reached": 1,
+    "total": 4
+  }
+}
