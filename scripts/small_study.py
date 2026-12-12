@@ -29,7 +29,7 @@ def signal_set(data,period):
     return rules
 
 
-def run(data, events, begin, end, capital, risk, profile, slip=.0002, fee=.0005):
+def run(data, events, begin, end, capital, risk, profile, slip=.0002, fee=.0005, target=None, floor_ratio=None):
     """Use one wallet, one position, no averaging down and no intra-month top-ups."""
     stop,take,hold=EXITS[profile]
     leverage,budget=RISK[risk]
@@ -53,7 +53,7 @@ def run(data, events, begin, end, capital, risk, profile, slip=.0002, fee=.0005)
             continue
         margin=amount/leverage
         stop_px=entry*(1-side*stop/100)
-        target=entry*(1+side*take/100)
+        take_px=entry*(1+side*take/100)
         last=min(end,i+hold//5)-1
         funding=0.
         for j in range(i,last+1):
@@ -73,8 +73,8 @@ def run(data, events, begin, end, capital, risk, profile, slip=.0002, fee=.0005)
                 break
             if (l<=stop_px if side==1 else h>=stop_px):
                 exit_px=min(o,stop_px) if side==1 else max(o,stop_px)
-            elif (h>=target if side==1 else l<=target):
-                exit_px=target
+            elif (h>=take_px if side==1 else l<=take_px):
+                exit_px=take_px
             elif j==last:
                 exit_px=c
             else:
@@ -93,6 +93,8 @@ def run(data, events, begin, end, capital, risk, profile, slip=.0002, fee=.0005)
         dd=max(dd,1-cash/peak)
         trades+=1
         available=j+1
+        if (target and cash>=target*capital) or (floor_ratio and cash<=floor_ratio*capital):
+            break
         if cash*budget*leverage<min(v[0] for v in LIMITS.values()):
             break
     return dict(cash=cash, multiple=cash/capital, best=best/capital, low=low/capital, dd=dd*100,
@@ -115,12 +117,12 @@ def rank(r):
     return (-r["x2"], r["half"], -r["median"],r["max_dd"])
 
 
-def monthly(data,events,months,capital,risk,profile,slip=.0002):
+def monthly(data,events,months,capital,risk,profile,slip=.0002,**policy):
     origin=data[SYMBOLS[0]][0][0][0]
     def index(t):
         return (t-origin)//STEP
     return [dict(month=m, **run(data,events,index(timestamp(m)),index(after_month(m)),
-                                capital,risk,profile,slip)) for m in months]
+                                capital,risk,profile,slip,**policy)) for m in months]
 
 
 def params(period):
@@ -189,6 +191,47 @@ def audit():
     write_csv(DIR/"months.csv",details)
 
 
+
+def lock_profit():
+    """Exploratory only. Keep the training-set high hit-rate selection unchanged."""
+    import csv
+    with (DIR/"screen.csv").open() as file:
+        screen_rows=list(csv.DictReader(file))
+    top=[]
+    for n in FUNDS:
+        top.append(min((r for r in screen_rows if int(r["capital"])==n),
+                       key=lambda r:(-int(r["ever2"]),int(r["half"]),-float(r["median"]))))
+    reports,ledger=[],[]
+    for group,months in [("screen",MONTHS[:28]),("recent",MONTHS[27:]),("extra",EXTRA[:7])]:
+        data={s:load_history(s,months) for s in SYMBOLS}
+        for period in {c["period"] for c in top}:
+            signals=signal_set(data,period)
+            for c in top:
+                if c["period"]!=period:
+                    continue
+                meta={k:c[k] for k in ("rule","name","period","exit","risk","capital")}
+                events=events_for(signals,c["rule"])
+                for target,cut in [(2,None),(2,.5),(3,None),(5,None)]:
+                    capital=int(c["capital"])
+                    values=monthly(data,events,months[1:],capital,c["risk"],c["exit"],
+                                   target=target,floor_ratio=cut)
+                    base=dict(**meta,group=group,target=target,loss_pause=cut or 0)
+                    if any((r["best"]>=target) != (r["multiple"]>=target) for r in values):
+                        raise AssertionError("target was not locked")
+                    balance=capital
+                    origin=data[SYMBOLS[0]][0][0][0]
+                    for m in months[1:]:
+                        result=run(data,events,(timestamp(m)-origin)//STEP,(after_month(m)-origin)//STEP,
+                                   balance,c["risk"],c["exit"],target=target,floor_ratio=cut)
+                        balance=result["cash"]
+                    reports.append(dict(**base,**summary(values),carry=balance))
+                    for row in values:
+                        ledger.append(dict(**base,**row))
+        print("profit lock",group,flush=True)
+    write_csv(DIR/"lock_profit.csv",reports)
+    write_csv(DIR/"lock_months.csv",ledger)
+
+
 if __name__=="__main__":
     DIR.mkdir(parents=True,exist_ok=True)
-    {"screen":screen,"audit":audit}[sys.argv[1]]()
+    {"screen":screen,"audit":audit,"target":lock_profit}[sys.argv[1]]()

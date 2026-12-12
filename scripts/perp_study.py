@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from digital_oracle.futures_engine import START, close_position, funding, open_position, pnl, settings
-from scripts.perp_archive import MONTHS, SYMBOLS, first_bar, load_history, timestamp
+from scripts.perp_archive import MONTHS, SYMBOLS, after_month, first_bar, load_history, timestamp
 from scripts.perp_signals import NAMES, FILTERS, generate, refine
 
 # All windows begin flat. The preceding month is for causal indicator warmup only.
@@ -74,7 +74,7 @@ def execute(symbol, raw, rates, signals, begin, profile, changes, adverse, weigh
 
 
 def summarize(trades, changes, adverse, origin, months):
-    boundaries = [timestamp(m) for m in months] + [timestamp((MONTHS+["2026-12"])[MONTHS.index(months[-1])+1])]
+    boundaries = [timestamp(m) for m in months] + [after_month(months[-1])]
     peak=balance=START
     drawdown=conservative=0
     monthly = [0.0]*len(months)
@@ -154,7 +154,7 @@ def write_csv(path, items):
     if not items:
         return
     with path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f,fieldnames=list(items[0]))
+        writer = csv.DictWriter(f,fieldnames=list(items[0]),lineterminator="\n")
         writer.writeheader()
         for row in items:
             writer.writerow({k:round(v,6) if type(v) is float else v for k,v in row.items()})
