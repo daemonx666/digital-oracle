@@ -1,0 +1,24 @@
+{
+  "balanced": {
+    "rule": "wave",
+    "profile": "B",
+    "policy": "defense",
+    "qualified": 0,
+    "min_active": 0.5,
+    "min_hit_rate": 0.018518518518518517,
+    "max_dd": 71.21574573033796,
+    "min_terminal": 0.3225033676573846,
+    "min_stress": 0.24863040749943802
+  },
+  "frequency": {
+    "rule": "jump",
+    "profile": "C",
+    "policy": "legacy",
+    "qualified": 0,
+    "min_active": 1.0,
+    "min_hit_rate": 0.4074074074074074,
+    "max_dd": 99.70665025678288,
+    "min_terminal": 0.005018411904085923,
+    "min_stress": 0.004580605740308769
+  }
+}

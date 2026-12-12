@@ -46,7 +46,7 @@ def order(cash, start, peak, losses, policy, stop, slip):
     return notional
 
 
-def fill(raw, rates, index, end, side, qty, symbol, profile, partial, slip):
+def fill(raw, rates, index, end, side, qty, symbol, profile, partial, slip, *, limits=LIMITS):
     """Exit once or in two pieces. Changes made at a close start on the next bar."""
     stop, take, hold = EXITS[profile]
     entry = raw[index][1] * (1+side*slip)
@@ -58,7 +58,7 @@ def fill(raw, rates, index, end, side, qty, symbol, profile, partial, slip):
     loss = entry * (1-side*stop/100)
     target = entry * (1+side*take/100)
     midway = entry * (1+side*stop/100)
-    step = LIMITS[symbol][1]
+    step = limits[symbol][1]
     cut = floor(qty/step/2 + 1e-9)*step if partial else 0.
     scaled = False
     last = min(index+hold//5, end)-1
@@ -115,10 +115,11 @@ def fill(raw, rates, index, end, side, qty, symbol, profile, partial, slip):
                 exit_index=j, low=min(low,net), peak=max(peak,net), dips=dips)
 
 
-def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=None, relaxed=False, cashout_at=None):
+def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=None, relaxed=False, cashout_at=None, *, limits=LIMITS):
     cash = high = peak = low = capital
     dd = fees = funding = 0.
     trades = skipped = liquidations = losses = scaled = 0
+    min_value = 5 if relaxed else min(limits[s][0] for s in data)
     available = begin
     reason = "month_end"
     for pos in range(bisect_left(events, (begin,)), len(events)):
@@ -129,7 +130,7 @@ def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=No
             continue
         raw, rates = data[sym]
         price = raw[i][1]*(1+side*slip)
-        minimum, step = LIMITS[sym]
+        minimum, step = limits[sym]
         if relaxed:
             minimum = 5
         budget = order(cash, capital, high, losses, policy, EXITS[profile][0], slip)
@@ -137,7 +138,7 @@ def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=No
         if qty<=0 or qty*min(price,raw[i][7])<minimum or price*qty*(1/LEV+FEE)>cash:
             skipped += 1
             continue
-        trade = fill(raw, rates, i, end, side, qty, sym, profile, policy.partial, slip)
+        trade = fill(raw, rates, i, end, side, qty, sym, profile, policy.partial, slip, limits=limits)
         for prior, worst in trade["dips"]:
             dd = max(dd, 1-(cash+worst)/max(peak, cash+prior))
         low = min(low, cash+trade["low"])
@@ -171,9 +172,9 @@ def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=No
             break
         if policy.cool and losses>=2:
             available += 24*12
-        if cash*18 < 5:
+        if cash*18 < min_value:
             reason="blocked"
             break
     return dict(start=capital, cash=cash, multiple=cash/capital, trades=trades, skipped=skipped,
                 drawdown=dd*100, low=low, peak=peak, fees=fees, funding=funding, scaled=scaled,
-                liquidations=liquidations, reason=reason, blocked=int(cash*18<5))
+                liquidations=liquidations, reason=reason, blocked=int(cash*18<min_value))
