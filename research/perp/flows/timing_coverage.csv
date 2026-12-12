@@ -1,0 +1,10 @@
+symbol,period,expected,missing
+BTCUSDT,prior,105120,28
+BTCUSDT,recent,105120,8
+BTCUSDT,carry,210240,36
+ETHUSDT,prior,105120,27
+ETHUSDT,recent,105120,7
+ETHUSDT,carry,210240,34
+SOLUSDT,prior,105120,27
+SOLUSDT,recent,105120,4
+SOLUSDT,carry,210240,31

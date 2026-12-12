@@ -1,0 +1,4 @@
+group,symbol,raw_bars,mark_or_trade_gaps,spot_rows,oi_rows,all_bars,matched,eligible
+original,BTCUSDT,333216,5,333216,0,111071,111071,96532
+original,ETHUSDT,333216,5,333216,0,111071,111071,96532
+original,SOLUSDT,333216,5,333216,0,111071,111071,96532

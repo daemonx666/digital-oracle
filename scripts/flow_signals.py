@@ -54,7 +54,7 @@ def paid_rate(rates,times,t):
     return 0
 
 
-def detect(symbol,record,btc,spot,oi=None):
+def detect(symbol,record,btc,spot,oi=None,*,oi_delays=(15,75),oi_cut=.01):
     raw,rates,holes=record
     state=daily_state(raw)
     times=sorted(rates)
@@ -157,7 +157,7 @@ def detect(symbol,record,btc,spot,oi=None):
             if abs(coin_hour-btc_hour)>.025 and rv>2:
                 emit("pair",-sign(coin_hour-btc_hour))
 
-        for delay in (15,75):
+        for delay in oi_delays:
             value=observed_oi(oi,t,delay)
             if value is None:
                 continue
@@ -172,7 +172,7 @@ def detect(symbol,record,btc,spot,oi=None):
             last[key]=i
             for name,d in (("trend",side),("reverse",-side)):
                 events[name,key].append((i,symbol,d))
-            if abs(value)>=.01:
+            if abs(value)>=oi_cut:
                 events["expand" if value>0 else "squeeze",key].append((i,symbol,side))
                 events["crowded" if value>0 else "unwind",key].append((i,symbol,-side))
     return events,dict(count)

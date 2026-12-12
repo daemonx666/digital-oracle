@@ -1,0 +1,4 @@
+group,symbol,raw_bars,mark_or_trade_gaps,spot_rows,oi_rows,all_bars,matched,eligible
+new,ADAUSDT,333216,5,333216,0,111071,111071,96532
+new,LINKUSDT,333216,5,333216,0,111071,111071,96532
+new,LTCUSDT,333216,5,333216,0,111071,111071,96532

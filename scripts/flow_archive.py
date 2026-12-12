@@ -21,6 +21,7 @@ from scripts.perp_archive import verified
 
 CACHE=Path(__file__).resolve().parents[1]/".deps"/"flows"
 DATES=MONTHS[-38:]  # October 2023 to November 2026
+PRIOR_START="2024-11-29"
 OI_START="2025-11-29"
 OI_END="2026-12-01"
 LOCAL=threading.local()
@@ -81,9 +82,11 @@ def download(rel):
             time.sleep(2**attempt)
 
 
-def fetch():
+def fetch(prior=False):
     files=[spot(s,m) for s in SYMBOLS+OTHER+HOLDOUT for m in DATES]
     files.extend(metric(s,d) for d in days(OI_START,OI_END) for s in SYMBOLS)
+    if prior:
+        files=[metric(s,d) for d in days(PRIOR_START,OI_START) for s in SYMBOLS]
     failed=[]
     with ThreadPoolExecutor(max_workers=6) as pool:
         jobs={pool.submit(download,r):r for r in files}
@@ -122,10 +125,10 @@ def spot_history(symbol):
     return result
 
 
-def interest_history(symbol):
+def interest_history(symbol,start=OI_START,end=OI_END):
     """Unsorted rows are allowed. Discard conflicting boundaries, never backfill."""
     result={}
-    for d in days(OI_START,OI_END):
+    for d in days(start,end):
         source=rows(metric(symbol,d))
         header=next(source)
         i=header.index("sum_open_interest")
@@ -144,4 +147,6 @@ def interest_history(symbol):
 
 
 if __name__=="__main__":
-    fetch()
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prior",action="store_true",help="additional earlier OI archives only")
+    fetch(parser.parse_args().prior)
