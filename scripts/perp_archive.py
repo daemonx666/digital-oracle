@@ -13,6 +13,9 @@ CACHE = ROOT / ".deps" / "um-5m"
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 MONTHS = [f"{y}-{m:02}" for y in range(2023, 2027) for m in range(1, 13)
           if (2023, 11) <= (y, m) <= (2026, 11)]
+EARLY = [f"{y}-{m:02}" for y in (2022, 2023) for m in range(1, 13)
+         if (2022, 10) <= (y, m) <= (2023, 10)]
+EXTRA = ["2021-12"] + [f"2022-{m:02}" for m in range(1,11)]
 KINDS = ("klines", "markPriceKlines", "fundingRate")
 
 
@@ -54,8 +57,11 @@ def fetch(rel, cadence="monthly"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=5)
+    parser.add_argument("--early",action="store_true",help="additional untouched year plus warmup")
+    parser.add_argument("--extra",action="store_true",help="2022 small-account audit")
     args = parser.parse_args()
-    files = [location(s, m, k) for m in reversed(MONTHS) for s in SYMBOLS for k in KINDS]
+    months = EXTRA if args.extra else EARLY if args.early else MONTHS
+    files = [location(s, m, k) for m in reversed(months) for s in SYMBOLS for k in KINDS]
     bad = []
     with ThreadPoolExecutor(max_workers=min(max(args.jobs, 1), 8)) as pool:
         jobs = {pool.submit(fetch, rel): rel for rel in files}
@@ -66,15 +72,18 @@ def main():
                 print(f"{n}/{len(files)}, failures={len(bad)}", flush=True)
     if bad:
         raise SystemExit(str(bad[:5]))
-    repair()
-
-
+    repair(months)
 
 
 
 def timestamp(month):
     from datetime import datetime, timezone
     return int(datetime.fromisoformat(month+"-01").replace(tzinfo=timezone.utc).timestamp()*1000)
+
+
+def after_month(month):
+    all_months = EXTRA[:-1]+EARLY+MONTHS+["2026-12"]
+    return timestamp(all_months[all_months.index(month)+1])
 
 
 def records(path):
@@ -88,13 +97,16 @@ def records(path):
                     yield line.strip().split(b",")
 
 
-def mark_rows(symbol, month, path):
+def price_rows(symbol, month, kind, path):
+    patches = repairs(symbol, month, kind)
+    if not patches:
+        return records(path)
     raw = list(records(path))
     mapping = {int(row[0]):row for row in raw}
     if len(mapping)!=len(raw):
         raise ValueError("duplicate mark price")
-    for day in REPAIRS.get(month, ()):
-        for row in records(CACHE/location(symbol,day,KINDS[1])):
+    for day in patches:
+        for row in records(CACHE/location(symbol,day,kind)):
             mapping.setdefault(int(row[0]),row)
     return [mapping[t] for t in sorted(mapping)]
 
@@ -105,10 +117,10 @@ def load_history(symbol, months):
     result, rates = [], {}
     for month in months:
         start = first_bar(month)
-        stop = timestamp((MONTHS+["2026-12"])[MONTHS.index(month)+1])
+        stop = after_month(month)
         keys = [CACHE/location(symbol, month, kind) for kind in KINDS]
-        trades = (r for r in records(keys[0]) if int(r[0])>=start)
-        marks = (r for r in mark_rows(symbol, month, keys[1]) if int(r[0])>=start)
+        trades = (r for r in price_rows(symbol, month, KINDS[0], keys[0]) if int(r[0])>=start)
+        marks = (r for r in price_rows(symbol, month, KINDS[1], keys[1]) if int(r[0])>=start)
         for t, trade, mark in zip(range(start, stop, 300000), trades, marks, strict=True):
             if any(int(row[0]) != t or int(row[6]) != t+299999 for row in (trade, mark)):
                 raise ValueError(f"Timestamp mismatch {symbol} {month} {t}")
@@ -140,14 +152,27 @@ def first_bar(month):
     return timestamp(month)+(10*86400000 if month=="2023-11" else 0)
 
 
-REPAIRS = {"2026-06":["2026-06-29"]}
+REPAIRS = {"2022-10":["2022-10-02"], "2023-02":["2023-02-24"], "2026-06":["2026-06-29"]}
 
 
-def repair():
-    for dates in REPAIRS.values():
-        for day in dates:
-            for symbol in SYMBOLS:
-                fetch(location(symbol,day,KINDS[1]), "daily")
+def repairs(symbol,month,kind):
+    extra={
+        ("BTCUSDT","2022-07","markPriceKlines"): ["2022-07-31"],
+        ("ETHUSDT","2022-07","markPriceKlines"): ["2022-07-12"],
+        ("SOLUSDT","2022-02","klines"): ["2022-02-26","2022-02-27","2022-02-28"],
+        ("SOLUSDT","2022-04","klines"): ["2022-04-01","2022-04-02"],
+    }
+    if kind=="markPriceKlines" and month in REPAIRS:
+        return REPAIRS[month]
+    return extra.get((symbol,month,kind),[])
+
+
+def repair(months):
+    for month in months:
+        for symbol in SYMBOLS:
+            for kind in KINDS[:2]:
+                for day in repairs(symbol,month,kind):
+                    fetch(location(symbol,day,kind), "daily")
 
 
 if __name__ == "__main__":
