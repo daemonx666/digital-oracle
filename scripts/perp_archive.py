@@ -1,0 +1,154 @@
+"""Download verified Binance USD-M monthly archives for the intraday study."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / ".deps" / "um-5m"
+SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+MONTHS = [f"{y}-{m:02}" for y in range(2023, 2027) for m in range(1, 13)
+          if (2023, 11) <= (y, m) <= (2026, 11)]
+KINDS = ("klines", "markPriceKlines", "fundingRate")
+
+
+def location(symbol, month, kind):
+    suffix = "fundingRate" if kind == "fundingRate" else "5m"
+    folder = f"{kind}/{symbol}/" + ("5m/" if suffix == "5m" else "")
+    return f"{folder}{symbol}-{suffix}-{month}.zip"
+
+
+def verified(path):
+    digest = Path(str(path) + ".CHECKSUM")
+    return (path.is_file() and digest.is_file() and
+            hashlib.sha256(path.read_bytes()).hexdigest() == digest.read_text().split(" ")[0].strip())
+
+
+def fetch(rel, cadence="monthly"):
+    path = CACHE / rel
+    if verified(path):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    url = f"https://data.binance.vision/data/futures/um/{cadence}/" + rel
+    for attempt in range(3):
+        try:
+            with urlopen(url + ".CHECKSUM", timeout=15) as src:
+                digest = src.read(500).decode().split()[0]
+            with urlopen(url, timeout=25) as src:
+                content = src.read(8_000_000)
+            if hashlib.sha256(content).hexdigest() != digest:
+                raise ValueError("SHA-256 mismatch")
+            path.write_bytes(content)
+            Path(str(path) + ".CHECKSUM").write_text(f"{digest}  {path.name}\n")
+            return
+        except (OSError, ValueError, IndexError):
+            if attempt == 2:
+                raise
+            time.sleep(2**attempt)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs", type=int, default=5)
+    args = parser.parse_args()
+    files = [location(s, m, k) for m in reversed(MONTHS) for s in SYMBOLS for k in KINDS]
+    bad = []
+    with ThreadPoolExecutor(max_workers=min(max(args.jobs, 1), 8)) as pool:
+        jobs = {pool.submit(fetch, rel): rel for rel in files}
+        for n, job in enumerate(as_completed(jobs), 1):
+            if job.exception():
+                bad.append((jobs[job], str(job.exception())))
+            if n % 60 == 0 or n == len(files):
+                print(f"{n}/{len(files)}, failures={len(bad)}", flush=True)
+    if bad:
+        raise SystemExit(str(bad[:5]))
+    repair()
+
+
+
+
+
+def timestamp(month):
+    from datetime import datetime, timezone
+    return int(datetime.fromisoformat(month+"-01").replace(tzinfo=timezone.utc).timestamp()*1000)
+
+
+def records(path):
+    from zipfile import ZipFile
+    if not verified(path):
+        raise ValueError(f"Missing or invalid checksum: {path}")
+    with ZipFile(path) as archive:
+        with archive.open(path.stem+".csv") as data:
+            for line in data:
+                if line[:1].isdigit():
+                    yield line.strip().split(b",")
+
+
+def mark_rows(symbol, month, path):
+    raw = list(records(path))
+    mapping = {int(row[0]):row for row in raw}
+    if len(mapping)!=len(raw):
+        raise ValueError("duplicate mark price")
+    for day in REPAIRS.get(month, ()):
+        for row in records(CACHE/location(symbol,day,KINDS[1])):
+            mapping.setdefault(int(row[0]),row)
+    return [mapping[t] for t in sorted(mapping)]
+
+
+def load_history(symbol, months):
+    """Trade OHLC, volume, taker buy and mark OHLC, strictly aligned at 5m."""
+    import math
+    result, rates = [], {}
+    for month in months:
+        start = first_bar(month)
+        stop = timestamp((MONTHS+["2026-12"])[MONTHS.index(month)+1])
+        keys = [CACHE/location(symbol, month, kind) for kind in KINDS]
+        trades = (r for r in records(keys[0]) if int(r[0])>=start)
+        marks = (r for r in mark_rows(symbol, month, keys[1]) if int(r[0])>=start)
+        for t, trade, mark in zip(range(start, stop, 300000), trades, marks, strict=True):
+            if any(int(row[0]) != t or int(row[6]) != t+299999 for row in (trade, mark)):
+                raise ValueError(f"Timestamp mismatch {symbol} {month} {t}")
+            o,h,l,c,v = map(float, trade[1:6])
+            buy = float(trade[9])
+            mo,mh,ml,mc = map(float, mark[1:5])
+            if not (0 < l <= min(o,c) <= max(o,c) <= h and 0 < ml <= min(mo,mc) <= max(mo,mc) <= mh
+                    and 0 <= buy <= v and math.isfinite(h+mh+v)):
+                raise ValueError(f"Bad OHLC {symbol} {t}")
+            result.append((t,o,h,l,c,v,buy,mo,mh,ml,mc))
+        for row in records(keys[2]):
+            when = int(row[0])
+            t = when//300000*300000
+            if t < start:
+                continue
+            rate = float(row[2])
+            if t in rates or when-t>60_000 or not start<=t<stop or not math.isfinite(rate):
+                raise ValueError(f"Bad settlement {symbol} {month} {when}")
+            rates[t] = rate
+    times = sorted(rates)
+    if not times or max(b-a for a,b in zip([result[0][0]]+times, times+[result[-1][0]+300000])) > 9*3600000:
+        raise ValueError(f"Funding gap: {symbol}")
+    return result, rates
+
+
+
+def first_bar(month):
+    # Skip missing mark bars in pre-study warmup. Still 480 hourly bars.
+    return timestamp(month)+(10*86400000 if month=="2023-11" else 0)
+
+
+REPAIRS = {"2026-06":["2026-06-29"]}
+
+
+def repair():
+    for dates in REPAIRS.values():
+        for day in dates:
+            for symbol in SYMBOLS:
+                fetch(location(symbol,day,KINDS[1]), "daily")
+
+
+if __name__ == "__main__":
+    main()
