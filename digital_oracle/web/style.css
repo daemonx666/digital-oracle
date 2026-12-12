@@ -112,3 +112,7 @@ form p{margin-top:12px;overflow-wrap:anywhere}
   .row>.tools{width:100%}
   #health{max-width:45%;text-align:right}
 }
+
+nav a{display:inline-flex;height:100%;align-items:center;color:#c3ceca;font-weight:550;text-decoration:none;border-bottom:3px solid transparent;padding-top:3px}
+nav a:hover,nav a.current{color:white;border-color:var(--accent)}
+@media(max-width:620px){nav{gap:20px}}

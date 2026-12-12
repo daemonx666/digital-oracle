@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>合约模拟 · Digital Oracle</title>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/futures.css">
+  <script src="/futures.js" defer></script>
+</head>
+<body>
+<header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="#ff7044"/><path stroke="#1b2624" stroke-width="3" d="M8 20V12m5 13V7m5 16V9m5 9v-4"/></svg>Digital Oracle</div>
+<nav><a href="/">监测台</a><a class="current" href="/futures">合约模拟</a></nav>
+<div id="health">等待行情</div></header>
+<main>
+<div class="row headline"><div class="tools"><h1>永续合约</h1><span class="badge">模拟盘</span></div>
+<span class="muted">Binance · USDT 本位　仅虚拟资金</span></div>
+<div class="panel wallet" id="wallet">正在读取本地账户</div>
+<div id="warning" role="status"></div>
+<div class="work">
+  <section class="panel market">
+    <div class="row">
+      <select id="symbol" aria-label="合约"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option></select>
+      <div id="periods" class="tools"><button>1m</button><button class="chosen">5m</button><button>15m</button><button>1h</button><button>4h</button></div>
+    </div>
+    <div class="tape"><div><small>标记价格</small><strong id="mark">—</strong></div><div><small>资金费率</small><b id="rate">—</b></div>
+      <div><small>持仓量</small><b id="oi">—</b></div><div><small>账户多空比 · 5m</small><b id="ratio">—</b></div></div>
+    <div class="row caption"><small id="legend">成交价 K 线</small><span class="muted">滑动查看 OHLC</span></div>
+    <canvas id="chart" aria-label="成交价蜡烛图、EMA 12 和 26、成交量"></canvas>
+    <p id="barStatus" class="muted"></p>
+    <div id="metrics"></div>
+    <div id="signals"></div>
+  </section>
+  <section class="panel depth">
+    <h3>五档盘口</h3><div id="book" class="muted">等待报价</div>
+    <h3>强平快照</h3><div class="muted" id="liquidations">本次连接暂无推送</div>
+  </section>
+  <section class="panel ticket">
+    <div class="row"><h3>模拟委托</h3><small>逐仓 · 单向</small></div>
+    <form id="config">
+      <label>保证金 USDT<input name="margin" type="number" min="1" max="2000" step="any" value="100" required></label>
+      <label>杠杆倍数<input name="leverage" type="number" min="1" max="20" value="2" required></label>
+      <label>止损距离 %<input name="stop" type="number" min=".01" max="50" step="any" value="1" required></label>
+      <label>止盈距离 %<input name="take" type="number" min=".01" max="90" step="any" value="2" required></label>
+      <label>手续费 bp<input name="fee" type="number" min="0" max="100" step="any" value="5" required></label>
+      <label>滑点 bp<input name="slip" type="number" min="0" max="100" step="any" value="2" required></label>
+      <label class="full">最长持仓（分钟）<input name="hold" type="number" min="1" max="1440" value="240" required></label>
+    </form>
+    <div class="row estimate"><small>名义价值</small><b id="size"></b></div>
+    <div class="twins"><button id="long" disabled>模拟做多</button><button id="short" disabled>模拟做空</button></div>
+    <p class="muted" id="tradeStatus"></p>
+    <label for="strategy">策略</label>
+    <select id="strategy"><option value="trend">趋势 · EMA 交叉</option><option value="breakout">突破 · 20 根区间</option><option value="revert">均值回归 · 布林带 + RSI</option></select>
+    <button id="plan" disabled>启动自动模拟</button>
+    <p id="planStatus" class="muted"></p>
+  </section>
+</div>
+<div class="tabs" id="tabs"><button class="current" data-tab="positions">仓位</button><button data-tab="fills">成交记录</button><button data-tab="test">策略回测</button><button data-tab="reports">AI 复盘</button></div>
+<section id="positions"></section>
+<section id="fills" hidden></section>
+<section id="test" hidden>
+  <div class="row"><div><h2>历史回测</h2><p id="testTitle" class="muted"></p></div>
+    <div class="tools"><label>截止日 UTC<input type="date" id="through"></label><label>K 线数量<input type="number" id="countBars" min="100" max="1000" value="500" required></label><button class="primary" id="run">开始回测</button></div></div>
+  <p class="muted">使用上方模拟委托参数。收盘出信号，下一根开盘成交。到期按 K 线边界执行，同根冲突先算强平，再算止损。</p>
+  <div id="result"></div>
+</section>
+<section id="reports" hidden>
+  <div class="row"><h2>市场与成交复盘</h2><button class="primary" id="report" disabled>生成 AI 复盘</button></div>
+  <p class="muted" id="aiStatus"></p><div id="reviews"></div>
+</section>
+<details class="panel pad"><summary>行情时效与模拟规则</summary>
+  <p>浏览器通过 WebSocket 获取当前周期 K 线、标记价和强平快照。强平推送为抽样，不能代表全市场总量。盘口与实际模拟使用服务端 REST 数据。</p>
+  <p>模拟初始资金 10,000 USDT，使用买一卖一和单边费用、滑点，1 bp 为 0.01%。保证金每笔上限为钱包余额的 20%。资金费按历史结算数据计入，维持保证金率固定为 0.5%，不模拟交易所分档、排队和保险基金。</p>
+  <p>持仓约每 5 秒检查一次。断网、休眠或服务停止时会漏掉价格变化，恢复后从新报价继续。自动模拟只在收线后 30 秒内检查新信号。连续亏损三笔暂停开仓并停用策略。</p>
+  <p>回测成交价和标记价来自独立 K 线，成交按滑点调整，未建模盘口深度。回测最大回撤按每根收盘权益计算，账户回撤按已平仓净值计算。回测使用独立的虚拟余额。</p>
+</details>
+</main>
+<div role="status" id="toast" hidden></div>
+</body></html>

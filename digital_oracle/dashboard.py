@@ -4,15 +4,21 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-from contextlib import closing, contextmanager
+import threading
+from contextlib import closing, contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .futures_market import MarketOffline
 from .monitor import Analyst, Worker
 from .monitor_store import Store
+from .paper import Paper
 
-ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+ASSETS = {"/futures": ("futures.html", "text/html"),
+          "/futures.css": ("futures.css", "text/css"),
+          "/futures.js": ("futures.js", "text/javascript"),
+          "/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript")}
 
 
@@ -35,7 +41,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        connect = "connect-src 'self' wss://fstream.binance.com; " if self.path.split("?")[0] == "/futures" else ""
+        self.send_header("Content-Security-Policy", connect + "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -59,12 +66,16 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("需要 JSON 对象")
             action = path.path[5:]
+            if action.startswith("paper/"):
+                return self.send(self.server.paper.change(action[6:], data))
             if action == "analyze" and not ai.enabled:
                 raise ValueError("尚未配置模型")
             return self.send({"key": store.change(action, data)})
         if path.path in ASSETS:
             name, mime = ASSETS[path.path]
             return self.send((Path(__file__).parent / "web" / name).read_bytes(), mime=mime)
+        if path.path.startswith("/api/paper/"):
+            return self.send(self.server.paper.read(path.path[11:], args))
         if path.path == "/api/state":
             return self.send({**store.state(), "ai": ai.model if ai.enabled else "", "auto": ai.auto,
                               "errors": worker.errors.copy()})
@@ -78,15 +89,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.connection.settimeout(15)
-        try:
-            self.handle_api()
-        except (KeyError, ValueError, TypeError, RecursionError) as exc:
-            self.send({"error": str(exc)[:160]}, 400)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except Exception:
-            logging.exception("dashboard request failed")
-            self.send({"error": "服务异常，请查看本地日志"}, 500)
+        with suppress(BrokenPipeError, ConnectionResetError):
+            try:
+                self.handle_api()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except MarketOffline as exc:
+                self.send({"error": str(exc)}, 503)
+            except (KeyError, ValueError, TypeError, RecursionError) as exc:
+                self.send({"error": str(exc)[:160]}, 400)
+            except Exception:
+                logging.exception("dashboard request failed")
+                self.send({"error": "服务异常，请查看本地日志"}, 500)
 
     do_POST = do_GET
 
@@ -111,12 +125,18 @@ def serve(db, port):
         raise ValueError("端口范围为 1 到 65535")
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server, ownership(db) as path:
         worker = server.worker = Worker(Store(path), analyst)
+        paper = server.paper = Paper(worker.store, analyst)
+        simulation = threading.Thread(target=paper.loop, daemon=True, name="paper-market")
+        simulation.start()
         worker.start()
         logging.info("http://127.0.0.1:%s/ database=%s", server.server_port, worker.store.path)
         try:
             server.serve_forever()
         finally:
+            paper.stop.set()
+            paper.wake.set()
             worker.stop.set()
+            simulation.join(timeout=15)
             for thread in worker.threads:
                 thread.join(timeout=2)
     return 0
