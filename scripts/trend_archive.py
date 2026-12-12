@@ -16,7 +16,8 @@ from scripts.extreme_archive import OTHER
 STEP=300000
 DAY=86400000
 MONTHS=[f"{y}-{m:02}" for y in range(2020,2027) for m in range(1,13) if (y,m)<=(2026,11)]
-START={**dict.fromkeys(SYMBOLS[:2],"2020-01"),"SOLUSDT":"2020-11",**dict.fromkeys(OTHER,"2020-11")}
+HOLDOUT=("ADAUSDT","LINKUSDT","LTCUSDT")
+START={**dict.fromkeys(HOLDOUT,"2022-10"),**dict.fromkeys(SYMBOLS[:2],"2020-01"),"SOLUSDT":"2020-11",**dict.fromkeys(OTHER,"2020-11")}
 
 
 def available(symbol):
@@ -100,9 +101,10 @@ def inspect(symbol):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--other", action="store_true")
+    parser.add_argument("--holdout",action="store_true",help="independent ADA, LINK and LTC group")
     parser.add_argument("--verify-only",action="store_true")
     args=parser.parse_args()
-    symbols=OTHER if args.other else SYMBOLS
+    symbols=HOLDOUT if args.holdout else OTHER if args.other else SYMBOLS
     if not args.verify_only:
         download((location(s,m,k),"monthly") for s in symbols for m in available(s) for k in KINDS)
         download(repair_requests(symbols))
