@@ -8,9 +8,10 @@ from math import floor
 
 from scripts.perp_protection import LEV, MMR, FEE
 from scripts.perp_study import EXITS
-from scripts.trend_archive import STEP
+from scripts.trend_archive import STEP, timestamp
 from scripts.trend_events import PER_DAY
 
+NOTIONAL_CHANGE=timestamp("2023-11")+34*3600000  # 2023-11-02 10:00 UTC
 BUDGETS={"steady":.04,"adaptive":.08,"rapid":.20}
 
 
@@ -119,11 +120,14 @@ class Replay:
         self.trade=lru_cache(maxsize=32000)(
             lambda s,i,side,p,slip:unit_trade(self.data[s],i,side,p,slip))
 
-    def run(self, events, capital, config, begin, end, *, case="base", record=False):
+    def run(self, events, capital, config, begin, end, *, case="base", record=False, harvest=False, dated=False):
         trend,entry,size,profile,policy=config
         slip=.0007 if case in ("cost","stress") else .0002
         delay=int(case in ("delay","stress"))
         wallet=Ledger(capital)
+        reserve=0.
+        cycle_peak=capital
+        sweeps=[]
         next_open=begin
         active=Counter()
         day_pnl=Counter()
@@ -141,9 +145,10 @@ class Replay:
             if day!=signal//PER_DAY or i%PER_DAY>=22*12:
                 continue
             key=self.labels[day]["date"][:7]
+            stake=wallet.balance-reserve
             if key!=month:
                 month=key
-                month_open=wallet.balance
+                month_open=stake
                 month_peak=month_open
             risk=BUDGETS[policy]
             if policy=="adaptive":
@@ -151,21 +156,23 @@ class Replay:
                     risk*=.5
                 if abs(self.labels[day-1]["btc"])>=5:
                     risk*=.5
-                if wallet.balance<.8*wallet.realized_peak:
+                if stake<.8*cycle_peak:
                     risk*=.5
-            cap=wallet.balance*risk
+            cap=stake*risk
             if policy!="rapid":
-                reserve=max(.75*month_open,month_open+.4*(month_peak-month_open)
+                protected=max(.75*month_open,month_open+.4*(month_peak-month_open)
                             if month_peak>=1.4*month_open else 0)
-                cap=min(cap,max(0.,wallet.balance-reserve))
-            notional=min(5000.,wallet.balance*18,cap/(EXITS[profile][0]/100+2*(FEE+slip)))
+                cap=min(cap,max(0.,stake-protected))
+            notional=min(5000.,stake*18,cap/(EXITS[profile][0]/100+2*(FEE+slip)))
             raw=self.data[s][0]
             px=raw[i][1]*(1+side*slip)
             minimum,step=self.limits[s]
+            if dated and s in ("BTCUSDT","ETHUSDT") and raw[i][0]<NOTIONAL_CHANGE:
+                minimum=5
             if case=="minimum20":
                 minimum=max(20,minimum)
             qty=floor(notional/(step*px))*step
-            if qty<=0 or qty*min(px,raw[i][7])<minimum or qty*px*(1/LEV+FEE)>wallet.balance:
+            if qty<=0 or qty*min(px,raw[i][7])<minimum or qty*px*(1/LEV+FEE)>stake:
                 skipped+=1
                 continue
             path=self.trade(s,i,side,profile,slip)
@@ -175,7 +182,12 @@ class Replay:
             prev=wallet.balance
             closed=self.origin+(j+1)*STEP-1
             wallet.apply(path,qty,closed)
-            month_peak=max(month_peak,wallet.balance)
+            month_peak=max(month_peak,wallet.balance-reserve)
+            cycle_peak=max(cycle_peak,wallet.balance-reserve)
+            if harvest and wallet.balance-reserve>=2*capital:
+                reserve=wallet.balance-capital
+                sweeps.append(closed)
+                cycle_peak=month_peak=month_open=capital
             day_pnl[day]+=net*qty
             next_open=j+1
             if policy!="rapid" and wallet.loss_streak>=3:
@@ -216,4 +228,7 @@ class Replay:
                  gaps=wallet.reasons["gap"],active_months=len(monthly),up_days=active["up"],
                  down_days=active["down"],positive_months=sum(b>a for a,b in monthly.values()),
                  doubled_months=sum(b>=2*a for a,b in monthly.values()),worst_day=100*min_day)
+        if harvest:
+            row.update(cycles=len(sweeps),reserve=reserve,wallet=wallet.balance-reserve,
+                       sweep_dates="|".join(date(t) for t in sweeps))
         return row,days,log

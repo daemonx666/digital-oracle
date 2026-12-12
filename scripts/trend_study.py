@@ -134,7 +134,7 @@ def regimes(days):
 def audit():
     choices=json.loads((DIR/"locked.json").read_text())
     choices.update(json.loads((DIR/"controls.json").read_text()))
-    summary,stress,ledger,fills,starts,coverage=[],[],[],[],[],[]
+    summary,stress,ledger,fills,starts,coverage,cycles=[],[],[],[],[],[],[]
     for other,bounds in ((False,TEST),(True,CROSS)):
         first="2020-11" if other else "2020-01"
         engine,events,counts=market(first,"2026-11",other)
@@ -145,6 +145,8 @@ def audit():
                 signals=events.get(cfg[:3],[])
                 for amount,case in product(FUNDS,("base","cost","delay","stress","minimum20")):
                     keys=dict(window=window,pick=name)
+                    swept,_,_=engine.run(signals,amount,cfg,begin,end,case=case,harvest=True)
+                    cycles.append(dict(**keys,**swept))
                     row,days,log=engine.run(signals,amount,cfg,begin,end,case=case,record=case=="base")
                     summary.append(dict(**keys,**row))
                     if not days:
@@ -169,7 +171,7 @@ def audit():
         del engine,events
         gc.collect()
     for name,values in (("audit",summary),("regimes",stress),("observations",ledger),
-                        ("trades",fills),("rolling",starts),("coverage",coverage)):
+                        ("trades",fills),("rolling",starts),("coverage",coverage),("cycles",cycles)):
         write_csv(DIR/(name+".csv"),values)
 
 

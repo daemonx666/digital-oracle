@@ -62,13 +62,25 @@ class TrendReplayTests(unittest.TestCase):
         delayed=rep.run(trades,10,cfg,288,864,case="delay")[0]
         self.assertLess(delayed["balance"],10)
 
+    def test_harvest_reserve_is_not_used_for_later_entries(self):
+        raw=[sample(i,100,106,99,102) for i in range(3*PER_DAY)]
+        rep=Replay({"A":(raw,{},set())},reference_days(raw),{"A":(1,.001)},timestamp("2025-01"))
+        events=[(300+i,"A",1) for i in range(6)]
+        cfg=("momentum","burst",12,"C","rapid")
+        r,_,tx=rep.run(events,10,cfg,288,864,record=True,harvest=True)
+        self.assertEqual(r["cycles"],3)
+        self.assertEqual([round(t["qty"],5) for t in tx[::2]],[tx[0]["qty"]]*3)
+        self.assertAlmostEqual(r["wallet"],10)
+        self.assertAlmostEqual(r["reserve"]+r["wallet"],r["balance"])
+        self.assertEqual(len(r["sweep_dates"].split("|")),3)
+
     def test_regimes_count_idle_days_separately(self):
         rows=[dict(date=str(i),btc=b,btc30=25,active=int(i==1),pct=-2 if i==1 else 0,pnl=-.2 if i==1 else 0)
               for i,b in enumerate((6,7,-8))]
         result={r["regime"]:r for r in regimes(rows)}
-        self.assertEqual(result["up"]["n"],2)
-        self.assertEqual(result["up"]["exposed"],1)
-        self.assertEqual(result["down"]["exposed"],0)
+        self.assertEqual(result["rally"]["n"],2)
+        self.assertEqual(result["rally"]["exposed"],1)
+        self.assertEqual(result["selloff"]["exposed"],0)
         self.assertEqual(result["up30"]["worst"],-2)
 
     def test_coverage_and_retained_rounds_required(self):
