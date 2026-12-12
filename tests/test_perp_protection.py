@@ -13,7 +13,8 @@ class ProtectionTests(unittest.TestCase):
         data = {"SOLUSDT":(raw,{})}
         ref = run(data,events,0,3,20,"R3","B",target=2)
         new = month(data,events,0,3,20,"B",POLICIES["legacy"])
-        for k in ("trades","cash","fees","low","liquidations"):
+        self.assertAlmostEqual(new["low"]/20,ref["low"])  # Previous ledger reports a capital multiple.
+        for k in ("trades","cash","fees","liquidations"):
             self.assertAlmostEqual(new[k],ref[k])
 
     def test_partial_exit_and_breakeven_next_bar_only(self):
@@ -49,6 +50,14 @@ class ProtectionTests(unittest.TestCase):
         data={"SOLUSDT":([sample(i,100,101,98) for i in range(3)],{})}
         result=month(data,[(i,"SOLUSDT",1) for i in range(3)],0,3,10,"B",POLICIES["cool"])
         self.assertEqual(result["trades"],2)
+
+    def test_absolute_takeout_before_monthly_target(self):
+        data={"SOLUSDT":([sample(0,100,105,99),sample(1,100,101,98)],{})}
+        result=month(data,[(0,"SOLUSDT",1),(1,"SOLUSDT",1)],0,2,15,"B",
+                     POLICIES["legacy"],cashout_at=20)
+        self.assertEqual(result["reason"],"cashout")
+        self.assertEqual(result["trades"],1)
+        self.assertTrue(20<=result["cash"]<30)
 
     def test_reject_inactive_and_ruined_accounts(self):
         row=dict(active=10,n=10,x2=3,half=0,middle=10,capital=10,carry=11,carry_dd=30)

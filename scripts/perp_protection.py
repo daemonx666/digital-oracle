@@ -115,7 +115,7 @@ def fill(raw, rates, index, end, side, qty, symbol, profile, partial, slip):
                 exit_index=j, low=min(low,net), peak=max(peak,net), dips=dips)
 
 
-def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=None, relaxed=False):
+def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=None, relaxed=False, cashout_at=None):
     cash = high = peak = low = capital
     dd = fees = funding = 0.
     trades = skipped = liquidations = losses = scaled = 0
@@ -157,6 +157,9 @@ def month(data, events, begin, end, capital, profile, policy, slip=.0002, log=No
                             side=side, qty=qty, before=before, after=cash, net=trade["net"],
                             fees=trade["fees"], funding=trade["funding"], reason=trade["reason"],
                             scaled=int(trade["scaled"])))
+        if cashout_at is not None and cash>=cashout_at:
+            reason="cashout"
+            break
         if cash>=2*capital:
             reason="target"
             break
