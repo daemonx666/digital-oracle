@@ -1,0 +1,16 @@
+[
+  {
+    "capital": 10,
+    "rule": "nr7",
+    "policy": "defense",
+    "qualified": false,
+    "total_passed": 0
+  },
+  {
+    "capital": 20,
+    "rule": "push",
+    "policy": "guard",
+    "qualified": false,
+    "total_passed": 0
+  }
+]
